@@ -18,7 +18,7 @@ Features:
 Environment:
 - OMDb API key must be stored in a .env file as OMDB_API_KEY
 
-Author: [Your Name]
+Author: [Abhisakh Sarma]
 """
 
 import os
