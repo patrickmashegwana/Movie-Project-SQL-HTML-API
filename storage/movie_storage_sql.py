@@ -9,18 +9,22 @@ Author: Abhisakh Sarma
 ========================================================================================
 """
 
+import os
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
-# Database configuration
-DB_URL = "sqlite:///movies.db"
-engine = create_engine(DB_URL, echo=True)  # echo=True helps with debugging
+# === Paths ===
+# Get the directory of this file (storage/)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# === Recreate the table with poster column ===
-# with engine.connect() as conn:
-#     conn.execute(text("DROP TABLE IF EXISTS movies"))
-#     conn.commit()
+# Database file path (data/movies.db)
+DB_PATH = os.path.join(BASE_DIR, "..", "data", "movies.db")
+DB_URL = f"sqlite:///{DB_PATH}"
 
+# Create the SQLAlchemy engine
+engine = create_engine(DB_URL, echo=True)  # echo=True for debugging
+
+# === Ensure movies table exists (with poster column) ===
 with engine.connect() as connection:
     connection.execute(text("""
         CREATE TABLE IF NOT EXISTS movies (
@@ -37,8 +41,12 @@ with engine.connect() as connection:
 def get_movies():
     """
     Retrieve all movies from the database.
+
     Returns:
-        dict: {"Movie Title": {"year": int, "rating": float, "poster": str}, ...}
+        dict: {
+            "Movie Title": {"year": int, "rating": float, "poster": str},
+            ...
+        }
     """
     with engine.connect() as connection:
         result = connection.execute(
@@ -55,11 +63,12 @@ def get_movies():
 def add_movie(title, year, rating, poster=None):
     """
     Add a new movie to the database.
+
     Args:
         title (str): Movie title
         year (int): Release year
         rating (float): IMDb rating
-        poster (str): Poster URL
+        poster (str, optional): Poster URL
     """
     with engine.begin() as connection:
         try:
@@ -80,6 +89,7 @@ def add_movie(title, year, rating, poster=None):
 def delete_movie(title):
     """
     Delete a movie from the database.
+
     Args:
         title (str): Movie title
     """
@@ -98,6 +108,7 @@ def delete_movie(title):
 def update_movie(title, rating):
     """
     Update the rating of an existing movie.
+
     Args:
         title (str): Movie title
         rating (float): New rating

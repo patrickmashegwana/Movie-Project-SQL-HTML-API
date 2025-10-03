@@ -25,7 +25,7 @@ import os
 import difflib
 import random
 import requests
-import movie_storage_sql as movie_storage
+from storage import movie_storage_sql as movie_storage
 from dotenv import load_dotenv
 
 # ANSI color codes for CLI
@@ -428,12 +428,20 @@ def generate_website():
     """Generate index.html website from template and movie database."""
     template_file = "_static/index_template.html"
     output_file = "index.html"
+    css_path = "_static/style.css"  # Correct path for stylesheet
+
     try:
         with open(template_file, "r", encoding="utf-8") as f:
             template = f.read()
     except FileNotFoundError:
         print(f"{RED}Template '{template_file}' not found.{RESET}")
         return
+
+    # Replace the CSS link dynamically
+    template = template.replace(
+        '<link rel="stylesheet" href="style.css"/>',
+        f'<link rel="stylesheet" href="{css_path}"/>'
+    )
 
     movies = movie_storage.get_movies()
     if not movies:
