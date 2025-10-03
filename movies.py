@@ -1,3 +1,26 @@
+"""
+movies.py
+
+Command-line interface for managing a movie database using SQLite and OMDb API.
+
+Features:
+- List movies
+- Add movies using OMDb API
+- Delete movies
+- Update movie ratings
+- Movie statistics
+- Random movie selection
+- Search movies (exact, substring, fuzzy)
+- Sorting and filtering
+- Rating histogram
+- Generate website from template
+
+Environment:
+- OMDb API key must be stored in a .env file as OMDB_API_KEY
+
+Author: [Your Name]
+"""
+
 import os
 import difflib
 import random
@@ -5,7 +28,7 @@ import requests
 import movie_storage_sql as movie_storage
 from dotenv import load_dotenv
 
-# ANSI color codes
+# ANSI color codes for CLI
 RED = "\033[31m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
@@ -14,17 +37,20 @@ RESET = "\033[0m"
 
 OMDB_URL = "http://www.omdbapi.com/"
 
-
 # Load environment variables from .env
 load_dotenv()
-
 OMDB_API_KEY = os.getenv("OMDB_API_KEY")
 if not OMDB_API_KEY:
     raise ValueError("OMDb API key not found. Please set OMDB_API_KEY in .env")
 
 
 def user_input():
-    """Display menu and prompt user for choice (0–12)."""
+    """
+    Display the menu and prompt the user for a choice.
+
+    Returns:
+        int: User's selected menu option (0-12)
+    """
     print(f"\n{CYAN}********** My Movies Database **********{RESET}\n")
     print(f"{CYAN}Menu:{RESET}")
     print(f"{CYAN}0. Exit{RESET}")
@@ -63,9 +89,9 @@ def exit_program():
 def return_movie_list():
     """List all movies in the database."""
     movies = movie_storage.get_movies()
-    movie_number = len(movies)
-    print(f"{GREEN}{movie_number} movies in total{RESET}")
-    if movie_number == 0:
+    count = len(movies)
+    print(f"{GREEN}{count} movies in total{RESET}")
+    if count == 0:
         print(f"{RED}No movies to display.{RESET}")
         return
     for title, val in movies.items():
@@ -73,7 +99,12 @@ def return_movie_list():
 
 
 def add_movie():
-    """Add a movie using OMDb API (only title required)."""
+    """
+    Add a movie using the OMDb API.
+
+    Prompts user for a movie title and fetches data from the OMDb API.
+    Saves title, year, rating, and poster URL to the database.
+    """
     while True:
         title_input = input(
             f"{YELLOW}Enter movie title to add (or 'q' to quit): {RESET}"
@@ -115,13 +146,19 @@ def add_movie():
             rating = 0.0
 
         movie_storage.add_movie(title, year, rating, poster)
-        print(f"{GREEN}Movie '{title}' added: Year={year}, Rating={rating}, "
-              f"Poster={poster}{RESET}")
+        print(
+            f"{GREEN}Movie '{title}' added: Year={year}, Rating={rating}, "
+            f"Poster={poster}{RESET}"
+        )
         return
 
 
 def update_movie():
-    """Update rating of a movie (unchanged from previous CLI)."""
+    """
+    Update the rating of an existing movie.
+
+    Prompts the user for a movie title and new rating.
+    """
     movies = movie_storage.get_movies()
     while True:
         update_name_input = input(
@@ -135,8 +172,9 @@ def update_movie():
             continue
 
         matched_key = next(
-            (movie for movie in movies
-             if movie.lower() == update_name_input.lower()), None)
+            (movie for movie in movies if movie.lower() == update_name_input.lower()),
+            None,
+        )
         if not matched_key:
             print(f"{RED}Movie '{update_name_input}' doesn't exist!{RESET}")
             continue
@@ -157,12 +195,14 @@ def update_movie():
                 print(f"{RED}Rating must be a number.{RESET}")
 
         movie_storage.update_movie(matched_key, rating)
-        print(f"{GREEN}Movie '{matched_key}' rating updated to {rating:.1f}.{RESET}")
+        print(
+            f"{GREEN}Movie '{matched_key}' rating updated to {rating:.1f}.{RESET}"
+        )
         return
 
 
 def delete_movie():
-    """Delete a movie."""
+    """Delete a movie from the database."""
     movies = movie_storage.get_movies()
     while True:
         delete_name_input = input(
@@ -176,8 +216,9 @@ def delete_movie():
             continue
 
         matched_key = next(
-            (movie for movie in movies
-             if movie.lower() == delete_name_input.lower()), None)
+            (movie for movie in movies if movie.lower() == delete_name_input.lower()),
+            None,
+        )
         if not matched_key:
             print(f"{RED}Movie '{delete_name_input}' doesn't exist!{RESET}")
             continue
