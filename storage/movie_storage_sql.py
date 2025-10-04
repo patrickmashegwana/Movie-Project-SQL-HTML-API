@@ -2,55 +2,80 @@
 ========================================================================================
                                 movie_storage_sql.py
 ========================================================================================
-Persistent storage operations for the movie database application using SQLite.
-Supports CRUD operations and includes a poster URL for each movie.
+Persistent storage operations for the Movie App using SQLite.
+
+Features:
+- CRUD operations for movies: add, update, delete, list.
+- Supports per-user movie collections.
+- Each movie includes: title, year, IMDb rating, and poster URL.
+- User management: add users, list users, retrieve user by name.
+- Database schema stored in 'data/movies.db'.
 
 Author: Abhisakh Sarma
 ========================================================================================
 """
 
-import os
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.exc import IntegrityError
 
-# === Paths ===
-# Get the directory of this file (storage/)
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Database configuration
+DB_URL = "sqlite:///data/movies.db"
+engine = create_engine(DB_URL, echo=False)  # set echo=True for SQL debug
 
-# Database file path (data/movies.db)
-DB_PATH = os.path.join(BASE_DIR, "..", "data", "movies.db")
-DB_URL = f"sqlite:///{DB_PATH}"
+# ======================================================================================
+#   Auto Migration & Table Setup
+# ======================================================================================
 
-# Create the SQLAlchemy engine
-engine = create_engine(DB_URL, echo=True)  # echo=True for debugging
+def ensure_tables():
+    """Ensure both users and movies tables exist with the correct schema."""
+    with engine.begin() as connection:
+        # Create users table if not exists
+        connection.execute(text("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL
+            )
+        """))
 
-# === Ensure movies table exists (with poster column) ===
-with engine.connect() as connection:
-    connection.execute(text("""
-        CREATE TABLE IF NOT EXISTS movies (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT UNIQUE NOT NULL,
-            year INTEGER NOT NULL,
-            rating REAL NOT NULL,
-            poster TEXT
-        )
-    """))
-    connection.commit()
+        # Create movies table if not exists
+        connection.execute(text("""
+            CREATE TABLE IF NOT EXISTS movies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                year INTEGER NOT NULL,
+                rating REAL NOT NULL,
+                poster TEXT
+            )
+        """))
+
+        # Check for user_id column in movies table
+        inspector = inspect(engine)
+        columns = [col["name"] for col in inspector.get_columns("movies")]
+
+        if "user_id" not in columns:
+            print(" Updating database schema: adding user_id column to movies...")
+            connection.execute(text("ALTER TABLE movies ADD COLUMN user_id INTEGER DEFAULT 1"))
+            connection.commit()
+            print(" user_id column added successfully.")
+
+        # Add foreign key constraint if not already there (SQLite won’t enforce easily)
+        # This is just informational; SQLite won't retroactively enforce constraints
+        # but we logically maintain referential integrity in code.
 
 
-def get_movies():
-    """
-    Retrieve all movies from the database.
+# Ensure tables exist on import
+ensure_tables()
 
-    Returns:
-        dict: {
-            "Movie Title": {"year": int, "rating": float, "poster": str},
-            ...
-        }
-    """
+# ======================================================================================
+#   CRUD Operations
+# ======================================================================================
+
+def get_movies(user_id):
+    """Retrieve all movies belonging to a specific user."""
     with engine.connect() as connection:
         result = connection.execute(
-            text("SELECT title, year, rating, poster FROM movies")
+            text("SELECT title, year, rating, poster FROM movies WHERE user_id = :uid"),
+            {"uid": user_id}
         )
         movies = result.fetchall()
 
@@ -60,66 +85,95 @@ def get_movies():
     }
 
 
-def add_movie(title, year, rating, poster=None):
-    """
-    Add a new movie to the database.
-
-    Args:
-        title (str): Movie title
-        year (int): Release year
-        rating (float): IMDb rating
-        poster (str, optional): Poster URL
-    """
+def add_movie(title, year, rating, user_id, poster=None):
+    """Add a new movie to a specific user's collection."""
     with engine.begin() as connection:
         try:
             connection.execute(
                 text(
-                    "INSERT INTO movies (title, year, rating, poster) "
-                    "VALUES (:title, :year, :rating, :poster)"
+                    "INSERT INTO movies (title, year, rating, poster, user_id) "
+                    "VALUES (:title, :year, :rating, :poster, :uid)"
                 ),
-                {"title": title, "year": year, "rating": rating, "poster": poster}
+                {"title": title, "year": year, "rating": rating, "poster": poster, "uid": user_id}
             )
-            print(f"Movie '{title}' added successfully.")
+            print(f" Movie '{title}' added successfully for user_id {user_id}.")
         except IntegrityError:
-            print(f"Movie '{title}' already exists.")
+            print(f" Movie '{title}' already exists for this user.")
         except Exception as e:
-            print(f"Error adding movie '{title}': {e}")
+            print(f" Error adding movie '{title}': {e}")
 
 
-def delete_movie(title):
-    """
-    Delete a movie from the database.
-
-    Args:
-        title (str): Movie title
-    """
+def delete_movie(title, user_id):
+    """Delete a movie belonging to a specific user."""
     with engine.begin() as connection:
         result = connection.execute(
-            text("DELETE FROM movies WHERE title = :title"),
-            {"title": title}
+            text("DELETE FROM movies WHERE title = :title AND user_id = :uid"),
+            {"title": title, "uid": user_id}
         )
 
     if result.rowcount:
-        print(f"Movie '{title}' deleted successfully.")
+        print(f" Movie '{title}' deleted successfully.")
     else:
-        print(f"Movie '{title}' not found.")
+        print(f" Movie '{title}' not found for this user.")
 
 
-def update_movie(title, rating):
-    """
-    Update the rating of an existing movie.
-
-    Args:
-        title (str): Movie title
-        rating (float): New rating
-    """
+def update_movie(title, rating, user_id):
+    """Update a movie’s rating for the active user."""
     with engine.begin() as connection:
         result = connection.execute(
-            text("UPDATE movies SET rating = :rating WHERE title = :title"),
-            {"rating": rating, "title": title}
+            text("UPDATE movies SET rating = :rating WHERE title = :title AND user_id = :uid"),
+            {"rating": rating, "title": title, "uid": user_id}
         )
 
     if result.rowcount:
-        print(f"Movie '{title}' updated successfully.")
+        print(f" Movie '{title}' updated successfully.")
     else:
-        print(f"Movie '{title}' not found.")
+        print(f" Movie '{title}' not found for this user.")
+
+
+# ======================================================================================
+#   User Management
+# ======================================================================================
+
+def add_user(name):
+    """Create a new user. Does nothing if the user already exists."""
+    with engine.begin() as connection:
+        try:
+            connection.execute(
+                text("INSERT INTO users (name) VALUES (:name)"),
+                {"name": name}
+            )
+            print(f" User '{name}' created successfully.")
+        except IntegrityError:
+            print(f" User '{name}' already exists.")
+
+
+def get_user_by_name(name):
+    """Return user dict {'id': int, 'name': str} by name, or None if not found."""
+    with engine.connect() as connection:
+        result = connection.execute(
+            text("SELECT id, name FROM users WHERE name = :name"),
+            {"name": name}
+        ).fetchone()
+    if result:
+        return {"id": result[0], "name": result[1]}
+    return None
+
+
+def list_users():
+    """Return all users as a list of dicts [{'id': int, 'name': str}, ...]."""
+    with engine.connect() as connection:
+        result = connection.execute(text("SELECT id, name FROM users"))
+        users = result.fetchall()
+    return [{"id": row[0], "name": row[1]} for row in users]
+
+
+def get_or_create_user(name):
+    """Return user_id, creating the user if they don’t exist."""
+    user = get_user_by_name(name)
+    if user:
+        return user["id"]
+    add_user(name)
+    user = get_user_by_name(name)
+    return user["id"]
+
