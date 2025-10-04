@@ -153,12 +153,10 @@ def add_movie(user_id):
 
 
 def update_movie(user_id):
-    """Update rating of a movie for the given user."""
+    """Update rating and add a note to a movie for the given user."""
     movies = movie_storage.get_movies(user_id)
     while True:
-        name = input(
-            f"{YELLOW}Enter movie name to update (or 'q' to quit): {RESET}"
-        ).strip()
+        name = input(f"{YELLOW}Enter movie name to update (or 'q' to quit): {RESET}").strip()
         if name.lower() in ("q", "quit", "exit"):
             print(f"{YELLOW}Update cancelled.{RESET}")
             return
@@ -166,20 +164,17 @@ def update_movie(user_id):
             print(f"{RED}Movie title cannot be empty.{RESET}")
             continue
 
-        matched = next(
-            (m for m in movies if m.lower() == name.lower()), None
-        )
+        matched = next((m for m in movies if m.lower() == name.lower()), None)
         if not matched:
             print(f"{RED}Movie '{name}' doesn't exist!{RESET}")
             continue
 
+        # Update rating
         while True:
-            rating_input = input(
-                f"{YELLOW}Enter new movie rating (0-10): {RESET}"
-            ).strip()
-            if rating_input.lower() in ("q", "quit", "exit"):
-                print(f"{YELLOW}Update cancelled.{RESET}")
-                return
+            rating_input = input(f"{YELLOW}Enter new movie rating (0-10) or leave blank to skip: {RESET}").strip()
+            if not rating_input:
+                rating = None
+                break
             try:
                 rating = float(rating_input)
                 if 0 <= rating <= 10:
@@ -188,8 +183,11 @@ def update_movie(user_id):
             except ValueError:
                 print(f"{RED}Rating must be a number.{RESET}")
 
-        movie_storage.update_movie(matched, rating, user_id)
-        print(f"{GREEN}Movie '{matched}' rating updated to {rating:.1f}.{RESET}")
+        # Add note
+        note = input(f"{YELLOW}Enter a note for this movie (or leave blank): {RESET}").strip()
+
+        movie_storage.update_movie(matched, rating, user_id, note)
+        print(f"{GREEN}Movie '{matched}' updated successfully.{RESET}")
         return
 
 
@@ -444,8 +442,9 @@ def generate_website(user_id, username):
         for title, val in movies.items():
             poster = val.get("poster", "")
             year = val.get("year", "")
+            note = val.get("note", "")
             movie_html = (
-                f'<li class="movie">'
+                f'<li class="movie" title="{note}">'
                 f'<img class="movie-poster" src="{poster}" alt="{title} Poster"/>'
                 f'<div class="movie-title">{title}</div>'
                 f'<div class="movie-year">{year}</div>'
