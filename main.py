@@ -42,12 +42,7 @@ if not OMDB_API_KEY:
 
 
 def user_login():
-    """
-    Prompt the user to select an existing profile or create a new one.
-
-    Returns:
-        tuple: (user_id (int), username (str))
-    """
+    """Prompt the user to select an existing profile or create a new one."""
     users = movie_storage.list_users()
     print(f"{CYAN}Welcome to the Movie App! 🎬{RESET}\n")
 
@@ -59,15 +54,14 @@ def user_login():
                 print(f"{RED}Name cannot be empty.{RESET}")
                 continue
             movie_storage.add_user(name)
-            user_id, username = movie_storage.get_user_by_name(name)
-            return user_id, username
+            user = movie_storage.get_user_by_name(name)
+            return user['id'], user['name']
 
     # Show users and allow create
     while True:
         print(f"{CYAN}Select a user:{RESET}")
         for i, u in enumerate(users, start=1):
-            user_id, username = u  # unpack tuple
-            print(f"{i}. {username}")
+            print(f"{i}. {u['name']}")
         print(f"{len(users) + 1}. Create new user")
 
         choice = input(f"{YELLOW}Enter choice: {RESET}").strip()
@@ -75,10 +69,12 @@ def user_login():
             print(f"{RED}Please enter a number.{RESET}")
             continue
         choice = int(choice)
+
         if 1 <= choice <= len(users):
-            user_id, username = users[choice - 1]  # unpack tuple
-            print(f"{GREEN}Welcome back, {username}!{RESET}")
-            return user_id, username
+            user = users[choice - 1]
+            print(f"{GREEN}Welcome back, {user['name']}!{RESET}")
+            return user['id'], user['name']
+
         if choice == len(users) + 1:
             while True:
                 name = input(f"{YELLOW}Enter new username: {RESET}").strip()
@@ -86,10 +82,10 @@ def user_login():
                     print(f"{RED}Name cannot be empty.{RESET}")
                     continue
                 movie_storage.add_user(name)
-                user_id, username = movie_storage.get_user_by_name(name)
-                return user_id, username
-        print(f"{RED}Invalid choice. Try again.{RESET}")
+                user = movie_storage.get_user_by_name(name)
+                return user['id'], user['name']
 
+        print(f"{RED}Invalid choice. Try again.{RESET}")
 
 
 def return_movie_list(user_id):

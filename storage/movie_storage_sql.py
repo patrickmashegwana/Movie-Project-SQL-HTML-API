@@ -135,23 +135,45 @@ def update_movie(title, rating, user_id):
 #   User Management
 # ======================================================================================
 
-def get_or_create_user(name):
-    """Return user_id, creating the user if they don’t exist."""
+def add_user(name):
+    """Create a new user. Does nothing if the user already exists."""
     with engine.begin() as connection:
-        result = connection.execute(text("SELECT id FROM users WHERE name = :name"), {"name": name})
-        user = result.fetchone()
+        try:
+            connection.execute(
+                text("INSERT INTO users (name) VALUES (:name)"),
+                {"name": name}
+            )
+            print(f" User '{name}' created successfully.")
+        except IntegrityError:
+            print(f" User '{name}' already exists.")
 
-        if user:
-            return user[0]
 
-        connection.execute(text("INSERT INTO users (name) VALUES (:name)"), {"name": name})
-        new_user_id = connection.execute(text("SELECT id FROM users WHERE name = :name"), {"name": name}).fetchone()[0]
-        print(f" User '{name}' created successfully.")
-        return new_user_id
+def get_user_by_name(name):
+    """Return user dict {'id': int, 'name': str} by name, or None if not found."""
+    with engine.connect() as connection:
+        result = connection.execute(
+            text("SELECT id, name FROM users WHERE name = :name"),
+            {"name": name}
+        ).fetchone()
+    if result:
+        return {"id": result[0], "name": result[1]}
+    return None
 
 
 def list_users():
-    """Return all users as a list of (id, name)."""
+    """Return all users as a list of dicts [{'id': int, 'name': str}, ...]."""
     with engine.connect() as connection:
         result = connection.execute(text("SELECT id, name FROM users"))
-        return result.fetchall()
+        users = result.fetchall()
+    return [{"id": row[0], "name": row[1]} for row in users]
+
+
+def get_or_create_user(name):
+    """Return user_id, creating the user if they don’t exist."""
+    user = get_user_by_name(name)
+    if user:
+        return user["id"]
+    add_user(name)
+    user = get_user_by_name(name)
+    return user["id"]
+
