@@ -211,3 +211,5 @@ __pycache__/
 .env
 data/movies.db
 *.png
+.DS_Store
+Abhi.html
