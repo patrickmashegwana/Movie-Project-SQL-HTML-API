@@ -42,7 +42,7 @@ def user_login():
     Returns:
         tuple: (user_id (int), username (str))
     """
-    users = movie_storage.get_users()
+    users = movie_storage.list_users()
     print(f"{CYAN}Welcome to the Movie App! 🎬{RESET}\n")
 
     if not users:
@@ -53,14 +53,15 @@ def user_login():
                 print(f"{RED}Name cannot be empty.{RESET}")
                 continue
             movie_storage.add_user(name)
-            user = movie_storage.get_user_by_name(name)
-            return user["id"], user["name"]
+            user_id, username = movie_storage.get_user_by_name(name)
+            return user_id, username
 
     # Show users and allow create
     while True:
         print(f"{CYAN}Select a user:{RESET}")
         for i, u in enumerate(users, start=1):
-            print(f"{i}. {u['name']}")
+            user_id, username = u  # unpack tuple
+            print(f"{i}. {username}")
         print(f"{len(users) + 1}. Create new user")
 
         choice = input(f"{YELLOW}Enter choice: {RESET}").strip()
@@ -69,9 +70,9 @@ def user_login():
             continue
         choice = int(choice)
         if 1 <= choice <= len(users):
-            user = users[choice - 1]
-            print(f"{GREEN}Welcome back, {user['name']}!{RESET}")
-            return user["id"], user["name"]
+            user_id, username = users[choice - 1]  # unpack tuple
+            print(f"{GREEN}Welcome back, {username}!{RESET}")
+            return user_id, username
         if choice == len(users) + 1:
             while True:
                 name = input(f"{YELLOW}Enter new username: {RESET}").strip()
@@ -79,9 +80,10 @@ def user_login():
                     print(f"{RED}Name cannot be empty.{RESET}")
                     continue
                 movie_storage.add_user(name)
-                user = movie_storage.get_user_by_name(name)
-                return user["id"], user["name"]
+                user_id, username = movie_storage.get_user_by_name(name)
+                return user_id, username
         print(f"{RED}Invalid choice. Try again.{RESET}")
+
 
 
 def return_movie_list(user_id):
