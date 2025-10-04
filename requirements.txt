@@ -1,4 +1,5 @@
+sqlalchemy
 requests
 python-dotenv
-SQLAlchemy
 matplotlib
+pycountry
