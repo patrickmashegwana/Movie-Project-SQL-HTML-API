@@ -1,175 +1,136 @@
-"""
-========================================================================================
-                                movie_storage_sql.py
-========================================================================================
-Persistent storage operations for the Movie App using SQLite.
-
-Features:
-- CRUD operations for movies: add, update, delete, list.
-- Supports per-user movie collections.
-- Each movie includes: title, year, IMDb rating, and poster URL.
-- User management: add users, list users, retrieve user by name.
-- Database schema stored in 'data/movies.db'.
-
-Author: Abhisakh Sarma
-========================================================================================
-"""
 import os
 import requests
 from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.exc import IntegrityError
 from dotenv import load_dotenv
 
+# ANSI color codes
+RED = "\033[31m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+CYAN = "\033[36m"
+RESET = "\033[0m"
+
 # Database configuration
 DB_URL = "sqlite:///data/movies.db"
-engine = create_engine(DB_URL, echo=False)  # set echo=True for SQL debug
+engine = create_engine(DB_URL, echo=False)  # set echo=True for debug
 
-# Load .env and API key
 load_dotenv()
 OMDB_API_KEY = os.getenv("OMDB_API_KEY")
 if not OMDB_API_KEY:
     raise ValueError("OMDb API key not found. Please set OMDB_API_KEY in .env")
 
 # ======================================================================================
-#   Auto Migration & Table Setup
+# Auto Migration & Table Setup
 # ======================================================================================
-
 def ensure_tables():
-    """Ensure both users and movies tables exist with the correct schema."""
-    with engine.begin() as connection:
-        # Create users table if not exists
-        connection.execute(text("""
+    """Ensure tables exist and schema is correct."""
+    with engine.begin() as conn:
+        conn.execute(text("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL
             )
         """))
-
-        # Create movies table if not exists
-        connection.execute(text("""
+        conn.execute(text("""
             CREATE TABLE IF NOT EXISTS movies (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
                 year INTEGER NOT NULL,
                 rating REAL NOT NULL,
-                poster TEXT
+                poster TEXT,
+                user_id INTEGER DEFAULT 1,
+                note TEXT DEFAULT '',
+                imdb_id TEXT DEFAULT '',
+                country TEXT DEFAULT ''
             )
         """))
+        # Create unique index for (user_id, title)
+        conn.execute(text("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_user_title ON movies(user_id, title)
+        """))
 
-        # Check for user_id column in movies table
-        inspector = inspect(engine)
-        columns = [col["name"] for col in inspector.get_columns("movies")]
-
-        if "user_id" not in columns:
-            print(" Updating database schema: adding user_id column to movies...")
-            connection.execute(text("ALTER TABLE movies ADD COLUMN user_id INTEGER DEFAULT 1"))
-            connection.commit()
-            print(" user_id column added successfully.")
-
-        # Add foreign key constraint if not already there (SQLite won’t enforce easily)
-        # This is just informational; SQLite won't retroactively enforce constraints
-        # but we logically maintain referential integrity in code.
-
-        # Column for movie notes
-        if "note" not in columns:
-            print(" Updating database schema: adding note column to movies...")
-            connection.execute(text("ALTER TABLE movies ADD COLUMN note TEXT DEFAULT ''"))
-            print(" note column added successfully.")
-        # Column for IMDb link
-        if "imdb_id" not in columns:
-            print(" Updating database schema: adding imdb_id column to movies...")
-            connection.execute(text("ALTER TABLE movies ADD COLUMN imdb_id TEXT DEFAULT ''"))
-            print(" imdb_id column added successfully.")
-
-
-
-# Ensure tables exist on import
 ensure_tables()
 
 # ======================================================================================
-#   CRUD Operations
+# CRUD Operations
 # ======================================================================================
 
 def get_movies(user_id):
-    """Retrieve all movies belonging to a specific user."""
-    with engine.connect() as connection:
-        result = connection.execute(
-            text("SELECT title, year, rating, poster, note, imdb_id FROM movies WHERE user_id = :uid"),
+    """Return all movies for a user (title: info)."""
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT title, year, rating, poster, note, imdb_id, country FROM movies WHERE user_id = :uid"),
             {"uid": user_id}
         )
         movies = result.fetchall()
-
     return {
-        row[0]: {"year": row[1],
-                 "rating": row[2],
-                 "poster": row[3],
-                 "note": row[4],
-                 "imdb_id": row[5]}
+        row[0]: {"year": row[1], "rating": row[2], "poster": row[3],
+                 "note": row[4], "imdb_id": row[5], "country": row[6]}
         for row in movies
     }
 
+def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=None, country=None):
+    """Add a movie with OMDb fallback and case-insensitive title handling."""
+    title_clean = title.strip()
+    title_lower = title_clean.lower()  # normalize for storage
 
-def add_movie(title, year, rating, user_id, poster=None, imdb_id=None):
-    """Add a new movie to a specific user's collection."""
-    if not imdb_id:
+    if not all([year, rating, poster, imdb_id, country]):
         try:
-            api_key = OMDB_API_KEY
-            response = requests.get(
+            resp = requests.get(
                 "https://www.omdbapi.com/",
-                params={"t": title, "apikey": api_key}
+                params={"t": title_clean, "apikey": OMDB_API_KEY},
+                timeout=6
             )
-            data = response.json()
+            data = resp.json()
             if data.get("Response") == "True":
-                imdb_id = data.get("imdbID", "")
-                if not poster:
-                    poster = data.get("Poster", "")
+                imdb_id = imdb_id or data.get("imdbID", "")
+                poster = poster or data.get("Poster", "")
+                country = country or data.get("Country", "")
+                year = year or int(data.get("Year", 0))
+                rating = rating or (float(data.get("imdbRating")) if data.get("imdbRating") not in (None, "N/A") else 0.0)
             else:
-                print(f" IMDb data not found for '{title}'.")
+                print(f"{RED}IMDb data not found for '{title_clean}'.{RESET}")
         except Exception as e:
-            print(f" Error fetching IMDb data for '{title}': {e}")
+            print(f"{RED}Error fetching OMDb data for '{title_clean}': {e}{RESET}")
 
-    with engine.begin() as connection:
+    with engine.begin() as conn:
         try:
-            connection.execute(
+            conn.execute(
                 text("""
-                INSERT INTO movies (title, year, rating, poster, user_id, imdb_id)
-                VALUES (:title, :year, :rating, :poster, :uid, :imdb_id)
+                    INSERT INTO movies (title, year, rating, poster, user_id, imdb_id, country)
+                    VALUES (:title, :year, :rating, :poster, :uid, :imdb_id, :country)
                 """),
                 {
-                    "title": title,
-                    "year": year,
-                    "rating": rating,
-                    "poster": poster,
+                    "title": title_lower,
+                    "year": year or 0,
+                    "rating": rating or 0.0,
+                    "poster": poster or "",
                     "uid": user_id,
-                    "imdb_id": imdb_id,
-                },
+                    "imdb_id": imdb_id or "",
+                    "country": country or "",
+                }
             )
-            print(f" Movie '{title}' added successfully for user_id {user_id}.")
+            print(f"{GREEN}Movie '{title_clean}' added successfully.{RESET}")
         except IntegrityError:
-            print(f" Movie '{title}' already exists for this user.")
-        except Exception as e:
-            print(f" Error adding movie '{title}': {e}")
-
-
+            print(f"{RED}Movie '{title_clean}' already exists for this user.{RESET}")
 
 def delete_movie(title, user_id):
-    """Delete a movie belonging to a specific user."""
-    with engine.begin() as connection:
-        result = connection.execute(
-            text("DELETE FROM movies WHERE title = :title AND user_id = :uid"),
-            {"title": title, "uid": user_id}
+    title_lower = title.strip().lower()
+    with engine.begin() as conn:
+        result = conn.execute(
+            text("DELETE FROM movies WHERE user_id = :uid AND LOWER(title) = :title"),
+            {"uid": user_id, "title": title_lower}
         )
-
     if result.rowcount:
-        print(f" Movie '{title}' deleted successfully.")
+        print(f"{GREEN}Movie '{title}' deleted successfully.{RESET}")
     else:
-        print(f" Movie '{title}' not found for this user.")
-
+        print(f"{RED}Movie '{title}' not found for this user.{RESET}")
 
 def update_movie(title, rating=None, user_id=None, note=None):
-    """Update rating and/or note for a user's movie."""
+    title_lower = title.strip().lower()
     set_clauses = []
-    params = {"title": title, "uid": user_id}
+    params = {"title": title_lower, "uid": user_id}
 
     if rating is not None:
         set_clauses.append("rating = :rating")
@@ -177,99 +138,37 @@ def update_movie(title, rating=None, user_id=None, note=None):
     if note is not None:
         set_clauses.append("note = :note")
         params["note"] = note
-
     if not set_clauses:
-        return  # nothing to update
-
+        return
     set_sql = ", ".join(set_clauses)
-    query = f"UPDATE movies SET {set_sql} WHERE title = :title AND user_id = :uid"
-
-    with engine.begin() as connection:
-        result = connection.execute(text(query), params)
-
+    query = f"UPDATE movies SET {set_sql} WHERE user_id = :uid AND LOWER(title) = :title"
+    with engine.begin() as conn:
+        result = conn.execute(text(query), params)
     if result.rowcount:
-        print(f" Movie '{title}' updated successfully.")
+        print(f"{GREEN}Movie '{title}' updated successfully.{RESET}")
     else:
-        print(f" Movie '{title}' not found for this user.")
-
+        print(f"{RED}Movie '{title}' not found for this user.{RESET}")
 
 # ======================================================================================
-#   User Management
+# User Management
 # ======================================================================================
 
 def add_user(name):
-    """Create a new user. Does nothing if the user already exists."""
-    with engine.begin() as connection:
+    with engine.begin() as conn:
         try:
-            connection.execute(
-                text("INSERT INTO users (name) VALUES (:name)"),
-                {"name": name}
-            )
-            print(f" User '{name}' created successfully.")
+            conn.execute(text("INSERT INTO users (name) VALUES (:name)"), {"name": name.strip()})
+            print(f"{GREEN}User '{name}' created successfully.{RESET}")
         except IntegrityError:
-            print(f" User '{name}' already exists.")
-
+            print(f"{RED}User '{name}' already exists.{RESET}")
 
 def get_user_by_name(name):
-    """Return user dict {'id': int, 'name': str} by name, or None if not found."""
-    with engine.connect() as connection:
-        result = connection.execute(
-            text("SELECT id, name FROM users WHERE name = :name"),
-            {"name": name}
-        ).fetchone()
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT id, name FROM users WHERE name = :name"), {"name": name.strip()}).fetchone()
     if result:
         return {"id": result[0], "name": result[1]}
     return None
 
-
 def list_users():
-    """Return all users as a list of dicts [{'id': int, 'name': str}, ...]."""
-    with engine.connect() as connection:
-        result = connection.execute(text("SELECT id, name FROM users"))
-        users = result.fetchall()
-    return [{"id": row[0], "name": row[1]} for row in users]
-
-
-def get_or_create_user(name):
-    """Return user_id, creating the user if they don’t exist."""
-    user = get_user_by_name(name)
-    if user:
-        return user["id"]
-    add_user(name)
-    user = get_user_by_name(name)
-    return user["id"]
-
-# #--------------------------------------------------------------
-# #----------------------Databse Backfilling--------------------
-# def backfill_imdb_ids():
-#     """Fetch IMDb IDs for movies that have empty imdb_id."""
-#     with engine.begin() as connection:
-#         result = connection.execute(
-#             text("SELECT id, title FROM movies WHERE imdb_id IS NULL OR imdb_id = ''")
-#         )
-#         movies = result.fetchall()
-
-#         for movie_id, title in movies:
-#             try:
-#                 response = requests.get(
-#                     "https://www.omdbapi.com/",
-#                     params={"t": title, "apikey": OMDB_API_KEY},
-#                     timeout=6
-#                 )
-#                 data = response.json()
-#                 imdb_id = data.get("imdbID", "")
-#                 if imdb_id:
-#                     connection.execute(
-#                         text("UPDATE movies SET imdb_id = :imdb_id WHERE id = :mid"),
-#                         {"imdb_id": imdb_id, "mid": movie_id}
-#                     )
-#                     print(f"Backfilled IMDb ID for '{title}' → {imdb_id}")
-#                 else:
-#                     print(f"IMDb not found for '{title}'")
-#             except Exception as e:
-#                 print(f"Error fetching IMDb ID for '{title}': {e}")
-
-# if __name__ == "__main__":
-#     print("Running IMDb ID backfill process...")
-#     backfill_imdb_ids()
-#     print("Done!")
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT id, name FROM users")).fetchall()
+    return [{"id": row[0], "name": row[1]} for row in result]
