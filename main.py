@@ -132,6 +132,7 @@ def add_movie(user_id):
         year_str = data.get("Year", "0")
         rating_str = data.get("imdbRating", "0")
         poster = data.get("Poster", "")
+        imdb_id = data.get("imdbID", "")
 
         try:
             year = int(year_str)
@@ -144,7 +145,7 @@ def add_movie(user_id):
         except ValueError:
             rating = 0.0
 
-        movie_storage.add_movie(title, year, rating, user_id, poster)
+        movie_storage.add_movie(title, year, rating, user_id, poster, imdb_id)
         print(
             f"{GREEN}Movie '{title}' added to your collection: "
             f"Year={year}, Rating={rating}{RESET}"
@@ -429,6 +430,7 @@ def generate_website(user_id, username):
         print(f"{RED}Template '{template_file}' not found.{RESET}")
         return
 
+    # Make sure CSS path points correctly
     template = template.replace(
         '<link rel="stylesheet" href="style.css"/>',
         f'<link rel="stylesheet" href="{css_path}"/>'
@@ -443,28 +445,36 @@ def generate_website(user_id, username):
             poster = val.get("poster", "")
             year = val.get("year", "")
             note = val.get("note", "")
-            rating = val.get("rating", 0)
+            rating = val.get("rating", "")
+            imdb_id = val.get("imdb_id", "")
+
+            imdb_link = f"https://www.imdb.com/title/{imdb_id}" if imdb_id else "#"
 
             movie_html = (
                 f'<li class="movie" title="{note}">'
+                f'<a href="{imdb_link}" target="_blank">'
                 f'<img class="movie-poster" src="{poster}" alt="{title} Poster"/>'
+                f'</a>'
                 f'<div class="movie-title">{title}</div>'
-                f'<div class="movie-year">{year}</div>'
-                f'<div class="movie-rating">⭐ {rating:.1f}/10</div>'
+                f'<div class="movie-year">({year}) ⭐ {rating}</div>'
                 f"</li>"
             )
             items.append(movie_html)
         movie_grid = "\n".join(items)
 
-    website_html = template.replace("__TEMPLATE_TITLE__", f"{username}'s Movies")
-    website_html = website_html.replace("__TEMPLATE_MOVIE_GRID__", movie_grid)
+    website_html = (
+        template
+        .replace("__TEMPLATE_TITLE__", f"{username}'s Movies")
+        .replace("__TEMPLATE_MOVIE_GRID__", movie_grid)
+    )
 
     try:
         with open(output_file, "w", encoding="utf-8") as f:
             f.write(website_html)
-        print(f"{GREEN}Website was generated: {output_file}{RESET}")
+        print(f"{GREEN}Website generated successfully: {output_file}{RESET}")
     except Exception as e:
         print(f"{RED}Error writing '{output_file}': {e}{RESET}")
+
 
 
 def main():
