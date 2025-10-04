@@ -2,8 +2,14 @@
 ========================================================================================
                                 movie_storage_sql.py
 ========================================================================================
-Persistent storage operations for the movie database application using SQLite.
-Supports CRUD operations and includes per-user movie lists.
+Persistent storage operations for the Movie App using SQLite.
+
+Features:
+- CRUD operations for movies: add, update, delete, list.
+- Supports per-user movie collections.
+- Each movie includes: title, year, IMDb rating, and poster URL.
+- User management: add users, list users, retrieve user by name.
+- Database schema stored in 'data/movies.db'.
 
 Author: Abhisakh Sarma
 ========================================================================================

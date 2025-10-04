@@ -1,16 +1,22 @@
 """
 main.py
 
-Main CLI for the Movie App with user profiles.
+Command-Line Interface (CLI) for the Movie App with user profiles.
 
-- Users can select or create profiles.
-- Each user's movies are stored separately in the DB.
-- Supports add (OMDb), delete, update, stats, search, histogram,
-  sort/filter and per-user website generation.
+Features:
+- User Profiles: Select or create profiles; each user's movies are stored separately.
+- Movie Management: Add movies via OMDb API, delete, update, and list movies.
+- Movie Analytics: View stats, generate rating histograms, search, sort, and filter movies.
+- Personalized Website: Generate a static HTML page for each user's movie collection.
 
 Environment:
-- OMDB_API_KEY must be set in a .env file at project root.
+- Requires OMDB_API_KEY to be set in a .env file at the project root.
+- SQLite database stores user and movie data in the 'data' folder.
+
+Author: Abhisakh Sarma
 """
+
+
 
 import os
 import difflib
