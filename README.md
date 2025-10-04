@@ -1,27 +1,29 @@
 # 🎬 My Movie App
-<img width="1321" height="436" alt="Screenshot 2025-10-03 at 23 53 33" src="https://github.com/user-attachments/assets/643be494-5a26-4596-bd95-f03b94cfc247" />
 
+<img width="1321" height="436" alt="Screenshot" src="https://github.com/user-attachments/assets/643be494-5a26-4596-bd95-f03b94cfc247" />
 
-A command-line and web-based movie database application using SQLite and the OMDb API.
-Manage your movie collection, generate statistics, create rating histograms, 
-and even generate a fully functional static website!
+A command-line and web-based movie database app built with Python, SQLite, and the OMDb API.
+
+> Manage your movie collection with per-user profiles, notes, country flags, visual stats, and static website generation!
 
 ---
+
 ## 🌟 Features
 
-| Feature             | Description                                                  |
-| ------------------- | ------------------------------------------------------------ |
-| List Movies         | Display all movies in the database.                          |
-| Add Movies          | Add movies using the OMDb API (title, year, rating, poster). |
-| Delete Movies       | Remove unwanted movies from the database.                    |
-| Update Ratings      | Update ratings for existing movies.                          |
-| Statistics          | View average, median, highest, and lowest ratings.           |
-| Random Movie        | Pick a random movie from your collection.                    |
-| Search              | Exact, substring, and fuzzy matching for movie titles.       |
-| Sorting & Filtering | Sort by rating or year, filter by rating/year range.         |
-| Rating Histogram    | Generate histogram chart of movie ratings.                   |
-| Website Generation  | Create a static `index.html` website with movie grid.        |
-
+| Feature             | Description                                                                 |
+| ------------------ | --------------------------------------------------------------------------- |
+| 👥 User Profiles    | Each user manages their own movie collection and preferences.              |
+| 📥 Add Movies       | Add movies using the OMDb API. Automatically fetch year, poster, country. |
+| ✏️ Update Movies    | Update ratings and personal notes per movie.                              |
+| 🗑 Delete Movies    | Remove unwanted movies from your list.                                     |
+| 📃 List Movies      | View all your saved movies.                                                |
+| 📊 Stats            | View average, median, highest, and lowest movie ratings.                  |
+| 🎲 Random Movie     | Pick a random movie to watch.                                              |
+| 🔍 Search           | Find movies by exact, partial, or similar matches.                         |
+| 🔃 Sort & Filter    | Sort by rating/year, filter by rating and year range.                     |
+| 📈 Rating Histogram | Create a PNG histogram of your movie ratings.                             |
+| 🌐 Website          | Generate a personalized static website with flag emojis, posters & links. |
+| 🔄 Switch Users     | Switch between user profiles from within the app.                          |
 
 ---
 
@@ -30,58 +32,49 @@ and even generate a fully functional static website!
 ```bash
 .
 ├── LICENSE
-├── _static/                 # HTML template and CSS for website
-│   ├── index_template.html
-│   └── style.css
-├── data/                    # SQLite database
-│   └── movies.db
-├── index.html               # Generated website
-├── main.py                  # CLI entry point
-├── requirements.txt         # Python dependencies
-└── storage/                 # Database operations
-    └── movie_storage_sql.py
-```
-### Application Flow:
+├── .env                       # Contains your OMDb API key
+├── _static/
+│   ├── index_template.html    # Template used for HTML website
+│   └── style.css              # Styling for the generated website
+├── data/
+│   └── movies.db              # SQLite database
+├── index.html                 # Generated website file (per user)
+├── main.py                    # CLI application
+├── requirements.txt           # Python dependencies
+└── storage/
+    └── movie_storage_sql.py   # Database logic & OMDb integration
+
+## 🧭 Application Flow:
 ```bash
 
           ┌──────────────┐
           │   main.py    │
           │  (CLI Menu)  │
           └──────┬───────┘
-                 │ User selects option
-     ┌───────────┴───────────┐
-     │                       │
-     ▼                       ▼
-Add/Update/Delete          Display/Stats
-     │                       │
-     └──────────┬────────────┘
-                │
-                ▼
+                 │
+         User selects option
+     ┌────────────┴────────────┐
+     │                         │
+     ▼                         ▼
+Add/Update/Delete         View/Stats/Search
+     │                         │
+     └────────────┬────────────┘
+                  ▼
+          ┌──────────────┐
+          │ movie_storage│
+          │ _sql.py      │
+          └──────┬───────┘
+                 ▼
          ┌──────────────┐
-         │ storage/     │
-         │ movie_storage│
-         │ _sql.py      │
+         │ SQLite DB    │
+         │ (movies.db)  │
          └──────┬───────┘
-                │ Executes CRUD
-                ▼
-         ┌──────────────┐
-         │  SQLite DB   │
-         │ data/movies.db│
-         └──────┬───────┘
-                │ Fetch data
                 ▼
      ┌─────────────────────┐
-     │ Optional: Generate  │
-     │ Website (index.html)│
-     │ from _static template│
+     │  Optional: Generate │
+     │  Personalized HTML  │
      └─────────────────────┘
-                │
-                ▼
-        ┌─────────────┐
-        │ index.html  │
-        │ + _static/  │
-        │ CSS/Template│
-        └─────────────┘
+
 
 ```
 
@@ -117,22 +110,13 @@ python main.py
 ```
 ## 🖥 Using the Application
 ### Menu Example:
-```bash
-********** My Movies Database **********
 
-Menu:
-0. Exit
-1. List movies
-2. Add movie
-...
-12. Generate Website
-
-```
 ### CLI Screenshot:
-<img width="592" height="302" alt="Screenshot 2025-10-03 at 23 50 58" src="https://github.com/user-attachments/assets/fb67a9ff-7d1a-4d9c-aa3b-03182eb54a21" />
+<img width="562" height="536" alt="Screenshot 2025-10-05 at 00 33 47" src="https://github.com/user-attachments/assets/48f769f3-d03d-48b6-85af-c6f3b89e2db4" />
 
 ### Website Screenshot:
-<img width="1321" height="436" alt="Screenshot 2025-10-03 at 23 53 33" src="https://github.com/user-attachments/assets/f321b085-e6bb-4a55-bd92-69ceed87308c" />
+<img width="1562" height="876" alt="Screenshot 2025-10-05 at 00 16 02" src="https://github.com/user-attachments/assets/548fa16f-4d45-4554-8ebf-20c2b2f055f0" />
+
 
 ### ➕ Adding a Movie
 ```bash
@@ -145,21 +129,19 @@ Menu:
 ```
 ## 🌐 Generating Website
 
-Choose Option 12: Generate Website
+Choose Option 12: Generate Website.
+This creates a personalized username.html in the root folder.
+
 A static index.html is created in the root folder.
-The website includes:
-- Movie poster
-- Movie title
-- Release year
-- Generated Website Layout:
-```bash
-+-------------------+
-| My Movie App      |
-+-------------------+
-| Poster | Title    |
-|        | Year     |
-+-------------------+
-```
+1. The website includes:
+2. The page includes:
+3. Movie Poster
+4. Title with flag emoji 🎌
+5. Year & IMDb rating ⭐
+6. Clickable IMDb link
+User's custom note (on hover)
+- Generated Website Layout:(shown above)
+
 ## 📊 Rating Histogram
 
 Generates a PNG chart of movie ratings.
@@ -172,6 +154,7 @@ sqlalchemy
 requests
 python-dotenv
 matplotlib
+pycountry
 ```
 
 ### ✨ Acknowledgments
