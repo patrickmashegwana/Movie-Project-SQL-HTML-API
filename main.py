@@ -1,34 +1,25 @@
 """
-movies.py
+main.py
 
-Command-line interface for managing a movie database using SQLite and OMDb API.
+Main CLI for the Movie App with user profiles.
 
-Features:
-- List movies
-- Add movies using OMDb API
-- Delete movies
-- Update movie ratings
-- Movie statistics
-- Random movie selection
-- Search movies (exact, substring, fuzzy)
-- Sorting and filtering
-- Rating histogram
-- Generate website from template
+- Users can select or create profiles.
+- Each user's movies are stored separately in the DB.
+- Supports add (OMDb), delete, update, stats, search, histogram,
+  sort/filter and per-user website generation.
 
 Environment:
-- OMDb API key must be stored in a .env file as OMDB_API_KEY
-
-Author: [Abhisakh Sarma]
+- OMDB_API_KEY must be set in a .env file at project root.
 """
 
 import os
 import difflib
 import random
 import requests
-from storage import movie_storage_sql as movie_storage
 from dotenv import load_dotenv
+from storage import movie_storage_sql as movie_storage
 
-# ANSI color codes for CLI
+# ANSI color codes (keeps dependencies minimal)
 RED = "\033[31m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
@@ -37,58 +28,65 @@ RESET = "\033[0m"
 
 OMDB_URL = "http://www.omdbapi.com/"
 
-# Load environment variables from .env
+# Load .env and API key
 load_dotenv()
 OMDB_API_KEY = os.getenv("OMDB_API_KEY")
 if not OMDB_API_KEY:
     raise ValueError("OMDb API key not found. Please set OMDB_API_KEY in .env")
 
 
-def user_input():
+def user_login():
     """
-    Display the menu and prompt the user for a choice.
+    Prompt the user to select an existing profile or create a new one.
 
     Returns:
-        int: User's selected menu option (0-12)
+        tuple: (user_id (int), username (str))
     """
-    print(f"\n{CYAN}********** My Movies Database **********{RESET}\n")
-    print(f"{CYAN}Menu:{RESET}")
-    print(f"{CYAN}0. Exit{RESET}")
-    print(f"{CYAN}1. List movies{RESET}")
-    print(f"{CYAN}2. Add movie{RESET}")
-    print(f"{CYAN}3. Delete movie{RESET}")
-    print(f"{CYAN}4. Update movie{RESET}")
-    print(f"{CYAN}5. Stats{RESET}")
-    print(f"{CYAN}6. Random movie{RESET}")
-    print(f"{CYAN}7. Search movie{RESET}")
-    print(f"{CYAN}8. Movies sorted by rating{RESET}")
-    print(f"{CYAN}9. Movies sorted by year{RESET}")
-    print(f"{CYAN}10. Filter movies{RESET}")
-    print(f"{CYAN}11. Create Rating Histogram{RESET}")
-    print(f"{CYAN}12. Generate Website{RESET}")
+    users = movie_storage.get_users()
+    print(f"{CYAN}Welcome to the Movie App! 🎬{RESET}\n")
 
-    while True:
-        try:
-            choice = input(f"{YELLOW}Enter choice (0-12): {RESET}").strip()
-            if not choice:
-                print(f"{RED}Input cannot be empty.{RESET}")
+    if not users:
+        print(f"{YELLOW}No users found. Let's create your first profile.{RESET}")
+        while True:
+            name = input("Enter your name: ").strip()
+            if not name:
+                print(f"{RED}Name cannot be empty.{RESET}")
                 continue
-            choice = int(choice)
-            if 0 <= choice <= 12:
-                return choice
-            print(f"{RED}Invalid choice. Enter a number from 0 to 12.{RESET}")
-        except ValueError:
-            print(f"{RED}Invalid input. Please enter a number.{RESET}")
+            movie_storage.add_user(name)
+            user = movie_storage.get_user_by_name(name)
+            return user["id"], user["name"]
+
+    # Show users and allow create
+    while True:
+        print(f"{CYAN}Select a user:{RESET}")
+        for i, u in enumerate(users, start=1):
+            print(f"{i}. {u['name']}")
+        print(f"{len(users) + 1}. Create new user")
+
+        choice = input(f"{YELLOW}Enter choice: {RESET}").strip()
+        if not choice.isdigit():
+            print(f"{RED}Please enter a number.{RESET}")
+            continue
+        choice = int(choice)
+        if 1 <= choice <= len(users):
+            user = users[choice - 1]
+            print(f"{GREEN}Welcome back, {user['name']}!{RESET}")
+            return user["id"], user["name"]
+        if choice == len(users) + 1:
+            while True:
+                name = input(f"{YELLOW}Enter new username: {RESET}").strip()
+                if not name:
+                    print(f"{RED}Name cannot be empty.{RESET}")
+                    continue
+                movie_storage.add_user(name)
+                user = movie_storage.get_user_by_name(name)
+                return user["id"], user["name"]
+        print(f"{RED}Invalid choice. Try again.{RESET}")
 
 
-def exit_program():
-    """Exit the program gracefully."""
-    print(f"{GREEN}Bye!{RESET}")
-
-
-def return_movie_list():
-    """List all movies in the database."""
-    movies = movie_storage.get_movies()
+def return_movie_list(user_id):
+    """List all movies belonging to the given user."""
+    movies = movie_storage.get_movies(user_id)
     count = len(movies)
     print(f"{GREEN}{count} movies in total{RESET}")
     if count == 0:
@@ -98,12 +96,9 @@ def return_movie_list():
         print(f"{title} ({val['year']}): {val['rating']:.1f}")
 
 
-def add_movie():
+def add_movie(user_id):
     """
-    Add a movie using the OMDb API.
-
-    Prompts user for a movie title and fetches data from the OMDb API.
-    Saves title, year, rating, and poster URL to the database.
+    Add a movie for the given user using OMDb (title only required).
     """
     while True:
         title_input = input(
@@ -118,13 +113,13 @@ def add_movie():
 
         params = {"t": title_input, "apikey": OMDB_API_KEY}
         try:
-            response = requests.get(OMDB_URL, params=params, timeout=5)
-            response.raise_for_status()
+            resp = requests.get(OMDB_URL, params=params, timeout=6)
+            resp.raise_for_status()
         except requests.RequestException:
             print(f"{RED}Error: Unable to connect to OMDb API.{RESET}")
             return
 
-        data = response.json()
+        data = resp.json()
         if data.get("Response") == "False":
             print(f"{RED}Movie '{title_input}' not found on OMDb.{RESET}")
             continue
@@ -145,98 +140,90 @@ def add_movie():
         except ValueError:
             rating = 0.0
 
-        movie_storage.add_movie(title, year, rating, poster)
+        movie_storage.add_movie(title, year, rating, user_id, poster)
         print(
-            f"{GREEN}Movie '{title}' added: Year={year}, Rating={rating}, "
-            f"Poster={poster}{RESET}"
+            f"{GREEN}Movie '{title}' added to your collection: "
+            f"Year={year}, Rating={rating}{RESET}"
         )
         return
 
 
-def update_movie():
-    """
-    Update the rating of an existing movie.
-
-    Prompts the user for a movie title and new rating.
-    """
-    movies = movie_storage.get_movies()
+def update_movie(user_id):
+    """Update rating of a movie for the given user."""
+    movies = movie_storage.get_movies(user_id)
     while True:
-        update_name_input = input(
+        name = input(
             f"{YELLOW}Enter movie name to update (or 'q' to quit): {RESET}"
         ).strip()
-        if update_name_input.lower() in ("q", "quit", "exit"):
+        if name.lower() in ("q", "quit", "exit"):
             print(f"{YELLOW}Update cancelled.{RESET}")
             return
-        if not update_name_input:
+        if not name:
             print(f"{RED}Movie title cannot be empty.{RESET}")
             continue
 
-        matched_key = next(
-            (movie for movie in movies if movie.lower() == update_name_input.lower()),
-            None,
+        matched = next(
+            (m for m in movies if m.lower() == name.lower()), None
         )
-        if not matched_key:
-            print(f"{RED}Movie '{update_name_input}' doesn't exist!{RESET}")
+        if not matched:
+            print(f"{RED}Movie '{name}' doesn't exist!{RESET}")
             continue
 
         while True:
-            update_rating_input = input(
+            rating_input = input(
                 f"{YELLOW}Enter new movie rating (0-10): {RESET}"
             ).strip()
-            if update_rating_input.lower() in ("q", "quit", "exit"):
+            if rating_input.lower() in ("q", "quit", "exit"):
                 print(f"{YELLOW}Update cancelled.{RESET}")
                 return
             try:
-                rating = float(update_rating_input)
+                rating = float(rating_input)
                 if 0 <= rating <= 10:
                     break
                 print(f"{RED}Rating should be 0-10.{RESET}")
             except ValueError:
                 print(f"{RED}Rating must be a number.{RESET}")
 
-        movie_storage.update_movie(matched_key, rating)
-        print(
-            f"{GREEN}Movie '{matched_key}' rating updated to {rating:.1f}.{RESET}"
-        )
+        movie_storage.update_movie(matched, rating, user_id)
+        print(f"{GREEN}Movie '{matched}' rating updated to {rating:.1f}.{RESET}")
         return
 
 
-def delete_movie():
-    """Delete a movie from the database."""
-    movies = movie_storage.get_movies()
+def delete_movie(user_id):
+    """Delete a movie for the given user."""
+    movies = movie_storage.get_movies(user_id)
     while True:
-        delete_name_input = input(
+        name = input(
             f"{YELLOW}Enter movie name to delete (or 'q' to quit): {RESET}"
         ).strip()
-        if delete_name_input.lower() in ("q", "quit", "exit"):
+        if name.lower() in ("q", "quit", "exit"):
             print(f"{YELLOW}Delete cancelled.{RESET}")
             return
-        if not delete_name_input:
+        if not name:
             print(f"{RED}Movie title cannot be empty.{RESET}")
             continue
 
-        matched_key = next(
-            (movie for movie in movies if movie.lower() == delete_name_input.lower()),
-            None,
+        matched = next(
+            (m for m in movies if m.lower() == name.lower()), None
         )
-        if not matched_key:
-            print(f"{RED}Movie '{delete_name_input}' doesn't exist!{RESET}")
+        if not matched:
+            print(f"{RED}Movie '{name}' doesn't exist!{RESET}")
             continue
 
         confirm = input(
-            f"{YELLOW}Are you sure you want to delete '{matched_key}'? (y/n): {RESET}"
+            f"{YELLOW}Are you sure you want to delete '{matched}'? (y/n): {RESET}"
         ).strip().lower()
         if confirm == "y":
-            movie_storage.delete_movie(matched_key)
-            print(f"{GREEN}Movie '{matched_key}' successfully deleted.{RESET}")
+            movie_storage.delete_movie(matched, user_id)
+            print(f"{GREEN}Movie '{matched}' successfully deleted.{RESET}")
         else:
             print(f"{YELLOW}Delete cancelled.{RESET}")
         return
 
 
-def stats_movie():
-    """Display stats: count, average, median, highest & lowest rating."""
-    movies = movie_storage.get_movies()
+def stats_movie(user_id):
+    """Show statistics for the user's movie collection."""
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies to show stats.{RESET}")
         return
@@ -246,11 +233,13 @@ def stats_movie():
     ratings_sorted = sorted(ratings)
     n = len(ratings_sorted)
     median = (ratings_sorted[n // 2] if n % 2 == 1
-              else (ratings_sorted[n//2 - 1] + ratings_sorted[n//2]) / 2)
+              else (ratings_sorted[n // 2 - 1] + ratings_sorted[n // 2]) / 2)
     highest_rating = max(movies.values(), key=lambda m: m["rating"])
     lowest_rating = min(movies.values(), key=lambda m: m["rating"])
-    highest_movies = [t for t, v in movies.items() if v["rating"] == highest_rating["rating"]]
-    lowest_movies = [t for t, v in movies.items() if v["rating"] == lowest_rating["rating"]]
+    highest_movies = [t for t, v in movies.items()
+                      if v["rating"] == highest_rating["rating"]]
+    lowest_movies = [t for t, v in movies.items()
+                     if v["rating"] == lowest_rating["rating"]]
 
     print(f"{GREEN}Total movies: {len(movies)}{RESET}")
     print(f"{GREEN}Average rating: {rating_avg:.1f}{RESET}")
@@ -261,99 +250,98 @@ def stats_movie():
           f"{', '.join(lowest_movies)}{RESET}")
 
 
-def random_movie():
-    """Select a random movie from the database."""
-    movies = movie_storage.get_movies()
+def random_movie(user_id):
+    """Pick a random movie for the given user."""
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies in the database.{RESET}")
         return
     title = random.choice(list(movies.keys()))
     movie = movies[title]
-    print(f"{GREEN}Random movie:{RESET} {title} ({movie['year']}): {movie['rating']:.1f}")
+    print(f"{GREEN}Random movie:{RESET} {title} ({movie['year']}): "
+          f"{movie['rating']:.1f}")
 
 
-def search_movie():
-    """Search for a movie (exact, substring, fuzzy matches)."""
-    movies = movie_storage.get_movies()
+def search_movie(user_id):
+    """Search movies for the user (exact, substring, fuzzy)."""
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies to search.{RESET}")
         return
-    search_input = input(f"{YELLOW}Enter movie name to search: {RESET}").strip()
-    if not search_input:
+
+    term = input(f"{YELLOW}Enter movie name to search: {RESET}").strip()
+    if not term:
         print(f"{RED}Search term cannot be empty.{RESET}")
         return
 
-    found_any = False
-    # Exact matches
-    exact_matches = [t for t in movies if t.lower() == search_input.lower()]
-    if exact_matches:
+    found = False
+    exact = [t for t in movies if t.lower() == term.lower()]
+    if exact:
         print(f"{GREEN}Exact match found:{RESET}")
-        for t in exact_matches:
+        for t in exact:
             m = movies[t]
             print(f"{t} ({m['year']}): {m['rating']:.1f}")
-        found_any = True
+        found = True
 
-    # Substring matches
-    substr_matches = [t for t in movies if search_input.lower() in t.lower()]
-    substr_matches = [t for t in substr_matches if t not in exact_matches]
-    if substr_matches:
-        print(f"\n{GREEN}Titles containing '{search_input}':{RESET}")
-        for t in substr_matches:
+    substr = [t for t in movies if term.lower() in t.lower()]
+    substr = [t for t in substr if t not in exact]
+    if substr:
+        print(f"\n{GREEN}Titles containing '{term}':{RESET}")
+        for t in substr:
             m = movies[t]
             print(f"{t} ({m['year']}): {m['rating']:.1f}")
-        found_any = True
+        found = True
 
-    # Fuzzy matches
-    lowered_titles = {t.lower(): t for t in movies}
-    close_matches_lower = difflib.get_close_matches(
-        search_input.lower(), lowered_titles.keys(), n=5, cutoff=0.4
-    )
-    close_matches = [lowered_titles[m] for m in close_matches_lower
-                     if lowered_titles[m] not in exact_matches + substr_matches]
-    if close_matches:
+    lowered = {t.lower(): t for t in movies}
+    close_lower = difflib.get_close_matches(term.lower(), lowered.keys(),
+                                           n=5, cutoff=0.4)
+    close = [lowered[m] for m in close_lower
+             if lowered[m] not in exact + substr]
+    if close:
         print(f"\n{GREEN}Similar titles:{RESET}")
-        for t in close_matches:
+        for t in close:
             m = movies[t]
             print(f"{t} ({m['year']}): {m['rating']:.1f}")
-        found_any = True
+        found = True
 
-    if not found_any:
-        print(f"{RED}No matching movies found for '{search_input}'.{RESET}")
+    if not found:
+        print(f"{RED}No matching movies found for '{term}'.{RESET}")
 
 
-def movies_sorted_by_rating():
-    """Display movies sorted by rating descending."""
-    movies = movie_storage.get_movies()
+def movies_sorted_by_rating(user_id):
+    """Show user's movies sorted by rating (desc)."""
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies in the database.{RESET}")
         return
-    sorted_movies = sorted(movies.items(), key=lambda x: x[1]["rating"], reverse=True)
+    sorted_movies = sorted(movies.items(), key=lambda x: x[1]["rating"],
+                           reverse=True)
     print(f"{GREEN}Movies sorted by rating:{RESET}")
     for title, val in sorted_movies:
         print(f"{title} ({val['year']}): {val['rating']:.1f}")
 
 
-def movies_sorted_by_year():
-    """Display movies sorted by year descending."""
-    movies = movie_storage.get_movies()
+def movies_sorted_by_year(user_id):
+    """Show user's movies sorted by year (desc)."""
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies in the database.{RESET}")
         return
-    sorted_movies = sorted(movies.items(), key=lambda x: x[1]["year"], reverse=True)
+    sorted_movies = sorted(movies.items(), key=lambda x: x[1]["year"],
+                           reverse=True)
     print(f"{GREEN}Movies sorted by year:{RESET}")
     for title, val in sorted_movies:
         print(f"{title} ({val['year']}): {val['rating']:.1f}")
 
 
-def filter_movies():
-    """Filter movies by min rating and/or year range."""
-    movies = movie_storage.get_movies()
+def filter_movies(user_id):
+    """Filter user's movies by rating and/or year range."""
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies to filter.{RESET}")
         return
     print(f"{YELLOW}Enter filter criteria. Leave blank to skip.{RESET}")
 
-    # Min rating
     while True:
         min_rating_input = input(f"{YELLOW}Minimum rating (0-10): {RESET}").strip()
         if not min_rating_input:
@@ -367,7 +355,6 @@ def filter_movies():
         except ValueError:
             print(f"{RED}Invalid input.{RESET}")
 
-    # Start year
     while True:
         start_year_input = input(f"{YELLOW}Start year (4 digits): {RESET}").strip()
         if not start_year_input:
@@ -378,7 +365,6 @@ def filter_movies():
             break
         print(f"{RED}Invalid year.{RESET}")
 
-    # End year
     while True:
         end_year_input = input(f"{YELLOW}End year (4 digits): {RESET}").strip()
         if not end_year_input:
@@ -405,11 +391,11 @@ def filter_movies():
         print(f"{title} ({val['year']}): {val['rating']:.1f}")
 
 
-def movie_histogram(filename):
-    """Generate histogram of movie ratings."""
+def movie_histogram(filename, user_id):
+    """Generate histogram (PNG) for user's movie ratings."""
     import matplotlib.pyplot as plt
 
-    movies = movie_storage.get_movies()
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         print(f"{RED}No movies to create histogram.{RESET}")
         return
@@ -424,11 +410,15 @@ def movie_histogram(filename):
     print(f"{GREEN}Histogram saved to '{filename}.png'{RESET}")
 
 
-def generate_website():
-    """Generate index.html website from template and movie database."""
+def generate_website(user_id, username):
+    """
+    Generate a per-user website file named '<username>.html' from template.
+    The template is in _static/index_template.html and its CSS is
+    referenced as _static/style.css.
+    """
     template_file = "_static/index_template.html"
-    output_file = "index.html"
-    css_path = "_static/style.css"  # Correct path for stylesheet
+    output_file = f"{username}.html"
+    css_path = "_static/style.css"
 
     try:
         with open(template_file, "r", encoding="utf-8") as f:
@@ -437,13 +427,12 @@ def generate_website():
         print(f"{RED}Template '{template_file}' not found.{RESET}")
         return
 
-    # Replace the CSS link dynamically
     template = template.replace(
         '<link rel="stylesheet" href="style.css"/>',
         f'<link rel="stylesheet" href="{css_path}"/>'
     )
 
-    movies = movie_storage.get_movies()
+    movies = movie_storage.get_movies(user_id)
     if not movies:
         movie_grid = "<p>No movies available</p>"
     else:
@@ -461,60 +450,91 @@ def generate_website():
             items.append(movie_html)
         movie_grid = "\n".join(items)
 
-    website_html = template.replace("__TEMPLATE_TITLE__", "My Movie App")
+    website_html = template.replace("__TEMPLATE_TITLE__", f"{username}'s Movies")
     website_html = website_html.replace("__TEMPLATE_MOVIE_GRID__", movie_grid)
 
     try:
         with open(output_file, "w", encoding="utf-8") as f:
             f.write(website_html)
-        print(f"{GREEN}Website was generated successfully.{RESET}")
+        print(f"{GREEN}Website was generated: {output_file}{RESET}")
     except Exception as e:
         print(f"{RED}Error writing '{output_file}': {e}{RESET}")
 
 
 def main():
-    def create_histogram_handler():
-        """Prompt user for filename and create histogram."""
-        while True:
-            filename = input(f"{YELLOW}Filename to save histogram (without .png), "
-                            f"or 'q' to cancel: {RESET}").strip()
-            if filename.lower() in ('q', 'quit', 'exit'):
-                print(f"{YELLOW}Histogram creation cancelled.{RESET}")
-                break
-            if not filename:
-                print(f"{RED}Filename cannot be empty.{RESET}")
-                continue
-            movie_histogram(filename)
-            break
-
-    """Main CLI loop."""
-    dispatcher = {
-        0: exit_program,
-        1: return_movie_list,
-        2: add_movie,
-        3: delete_movie,
-        4: update_movie,
-        5: stats_movie,
-        6: random_movie,
-        7: search_movie,
-        8: movies_sorted_by_rating,
-        9: movies_sorted_by_year,
-        10: filter_movies,
-        11: create_histogram_handler,
-        12: generate_website,
-    }
+    """Main loop: login, then run user-scoped CLI until exit."""
+    active_user_id, active_username = user_login()
+    print(f"\n{CYAN}Hello, {active_username}! Manage your movie collection below.{RESET}\n")
 
     while True:
-        choice = user_input()
+        print(f"""
+{CYAN}Menu:{RESET}
+0. Exit
+1. List movies
+2. Add movie
+3. Delete movie
+4. Update movie
+5. Stats
+6. Random movie
+7. Search movie
+8. Movies sorted by rating
+9. Movies sorted by year
+10. Filter movies
+11. Create Rating Histogram
+12. Generate Website
+13. Switch user
+""")
+        choice = input(f"{YELLOW}Enter choice (0–13): {RESET}").strip()
+
+        if choice == "13":
+            active_user_id, active_username = user_login()
+            print(f"{GREEN}Switched to user: {active_username}{RESET}")
+            continue
+
+        if not choice.isdigit():
+            print(f"{RED}Invalid choice. Please enter a number.{RESET}")
+            continue
+        choice = int(choice)
+
         if choice == 0:
-            dispatcher[choice]()
+            print(f"{GREEN}Goodbye, {active_username}!{RESET}")
             break
+        if choice == 1:
+            return_movie_list(active_user_id)
+        elif choice == 2:
+            add_movie(active_user_id)
+        elif choice == 3:
+            delete_movie(active_user_id)
+        elif choice == 4:
+            update_movie(active_user_id)
+        elif choice == 5:
+            stats_movie(active_user_id)
+        elif choice == 6:
+            random_movie(active_user_id)
+        elif choice == 7:
+            search_movie(active_user_id)
+        elif choice == 8:
+            movies_sorted_by_rating(active_user_id)
+        elif choice == 9:
+            movies_sorted_by_year(active_user_id)
+        elif choice == 10:
+            filter_movies(active_user_id)
+        elif choice == 11:
+            # histogram filename prompt
+            while True:
+                filename = input(f"{YELLOW}Filename (without .png) or 'q' to cancel: {RESET}").strip()
+                if filename.lower() in ("q", "quit", "exit"):
+                    print(f"{YELLOW}Histogram cancelled.{RESET}")
+                    break
+                if not filename:
+                    print(f"{RED}Filename cannot be empty.{RESET}")
+                    continue
+                movie_histogram(filename, active_user_id)
+                break
+        elif choice == 12:
+            generate_website(active_user_id, active_username)
         else:
-            func = dispatcher.get(choice)
-            if func:
-                func()
-            else:
-                print(f"{RED}Invalid choice. Please try again.{RESET}")
+            print(f"{RED}Invalid choice. Please try again.{RESET}")
 
 
 if __name__ == "__main__":
