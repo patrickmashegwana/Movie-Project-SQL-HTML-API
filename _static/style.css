@@ -50,3 +50,11 @@ body {
     width: 128px;
     height: 193px;
 }
+
+.movie-rating {
+  font-size: 0.9rem;
+  color: #f4c542;
+  font-weight: bold;
+  margin-top: 4px;
+  text-align: center;
+}

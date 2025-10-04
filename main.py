@@ -443,11 +443,14 @@ def generate_website(user_id, username):
             poster = val.get("poster", "")
             year = val.get("year", "")
             note = val.get("note", "")
+            rating = val.get("rating", 0)
+
             movie_html = (
                 f'<li class="movie" title="{note}">'
                 f'<img class="movie-poster" src="{poster}" alt="{title} Poster"/>'
                 f'<div class="movie-title">{title}</div>'
                 f'<div class="movie-year">{year}</div>'
+                f'<div class="movie-rating">⭐ {rating:.1f}/10</div>'
                 f"</li>"
             )
             items.append(movie_html)
