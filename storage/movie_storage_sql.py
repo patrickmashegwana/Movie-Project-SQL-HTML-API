@@ -61,6 +61,10 @@ def ensure_tables():
         # Add foreign key constraint if not already there (SQLite won’t enforce easily)
         # This is just informational; SQLite won't retroactively enforce constraints
         # but we logically maintain referential integrity in code.
+        if "note" not in columns:
+            print(" Updating database schema: adding note column to movies...")
+            connection.execute(text("ALTER TABLE movies ADD COLUMN note TEXT DEFAULT ''"))
+            print(" note column added successfully.")
 
 
 # Ensure tables exist on import
@@ -74,13 +78,13 @@ def get_movies(user_id):
     """Retrieve all movies belonging to a specific user."""
     with engine.connect() as connection:
         result = connection.execute(
-            text("SELECT title, year, rating, poster FROM movies WHERE user_id = :uid"),
+            text("SELECT title, year, rating, poster, note FROM movies WHERE user_id = :uid"),
             {"uid": user_id}
         )
         movies = result.fetchall()
 
     return {
-        row[0]: {"year": row[1], "rating": row[2], "poster": row[3]}
+        row[0]: {"year": row[1], "rating": row[2], "poster": row[3], "note": row[4]}
         for row in movies
     }
 
@@ -117,13 +121,26 @@ def delete_movie(title, user_id):
         print(f" Movie '{title}' not found for this user.")
 
 
-def update_movie(title, rating, user_id):
-    """Update a movie’s rating for the active user."""
+def update_movie(title, rating=None, user_id=None, note=None):
+    """Update rating and/or note for a user's movie."""
+    set_clauses = []
+    params = {"title": title, "uid": user_id}
+
+    if rating is not None:
+        set_clauses.append("rating = :rating")
+        params["rating"] = rating
+    if note is not None:
+        set_clauses.append("note = :note")
+        params["note"] = note
+
+    if not set_clauses:
+        return  # nothing to update
+
+    set_sql = ", ".join(set_clauses)
+    query = f"UPDATE movies SET {set_sql} WHERE title = :title AND user_id = :uid"
+
     with engine.begin() as connection:
-        result = connection.execute(
-            text("UPDATE movies SET rating = :rating WHERE title = :title AND user_id = :uid"),
-            {"rating": rating, "title": title, "uid": user_id}
-        )
+        result = connection.execute(text(query), params)
 
     if result.rowcount:
         print(f" Movie '{title}' updated successfully.")
