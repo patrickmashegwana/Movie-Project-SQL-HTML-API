@@ -1,3 +1,27 @@
+"""
+===============================================================================
+movies_storage_sql.py
+---------------------
+This module handles all database operations for the Movie App using SQLite and SQLAlchemy.
+It supports:
+
+- Creating and migrating tables (users, movies)
+
+- CRUD operations (Add, Delete, Update, List movies)
+
+- Integration with the OMDb API to fetch movie details (year, rating, poster, etc.)
+
+- User management (add, fetch, list users)
+
+- Ensures unique movie entries per user (by title)
+
+- It acts as the data layer of the application — separating logic from user interaction.
+
+Author: Abhisakh Sarma
+===============================================================================
+"""
+
+
 import os
 import requests
 from sqlalchemy import create_engine, text, inspect
@@ -83,17 +107,25 @@ def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=
                 timeout=6
             )
             data = resp.json()
-            if data.get("Response") == "True":
-                imdb_id = imdb_id or data.get("imdbID", "")
-                poster = poster or data.get("Poster", "")
-                country = country or data.get("Country", "")
-                year = year or int(data.get("Year", 0))
-                rating = rating or (float(data.get("imdbRating")) if data.get("imdbRating") not in (None, "N/A") else 0.0)
-            else:
-                print(f"{RED}IMDb data not found for '{title_clean}'.{RESET}")
-        except Exception as e:
-            print(f"{RED}Error fetching OMDb data for '{title_clean}': {e}{RESET}")
 
+            if data.get("Response") != "True":
+                print(f"{RED} IMDb data not found for '{title_clean}'. Movie will not be added.{RESET}")
+                return  # exit early, don’t add
+
+            # Extract movie details from OMDb
+            imdb_id = imdb_id or data.get("imdbID", "")
+            poster = poster or data.get("Poster", "")
+            country = country or data.get("Country", "")
+            year = year or int(data.get("Year", 0))
+            rating = rating or (
+                float(data["imdbRating"]) if data.get("imdbRating") not in (None, "N/A") else 0.0
+            )
+
+        except Exception as e:
+            print(f"{RED} Error fetching OMDb data for '{title_clean}': {e}{RESET}")
+            return  # also exit early if API fails
+
+    # Now proceed with database insert
     with engine.begin() as conn:
         try:
             conn.execute(
@@ -111,9 +143,10 @@ def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=
                     "country": country or "",
                 }
             )
-            print(f"{GREEN}Movie '{title_clean}' added successfully.{RESET}")
+            print(f"{GREEN} Movie '{title_clean}' added successfully.{RESET}")
         except IntegrityError:
-            print(f"{RED}Movie '{title_clean}' already exists for this user.{RESET}")
+            print(f"{YELLOW} Movie '{title_clean}' already exists for this user.{RESET}")
+
 
 def delete_movie(title, user_id):
     title_lower = title.strip().lower()

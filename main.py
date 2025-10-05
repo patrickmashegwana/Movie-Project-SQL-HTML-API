@@ -1,6 +1,7 @@
 """
-main.py
-
+===============================================================================
+movies.py
+---------
 Command-Line Interface (CLI) for the Movie App with user profiles.
 
 Features:
@@ -13,7 +14,27 @@ Environment:
 - Requires OMDB_API_KEY to be set in a .env file at the project root.
 - SQLite database stores user and movie data in the 'data' folder.
 
+Project Structure:
+.
+├── LICENSE
+├── .env                       # Contains  OMDb API key
+├── _static/
+│   ├── index_template.html    # Template used for HTML website
+│   └── style.css              # Styling for the generated website
+├── data/
+│   └── movies.db              # SQLite database
+├── index.html                 # Generated website file (per user)
+├── movies.py                    # CLI application
+├── requirements.txt           # Python dependencies
+└── storage/
+    └── movie_storage_sql.py   # Database logic & OMDb integration
+
+Install dependencies:
+--------------------
+pip install -r requirements.txt
+
 Author: Abhisakh Sarma
+===============================================================================
 """
 
 import os
@@ -471,7 +492,7 @@ def main():
 
     while True:
         print(f"""
-        {CYAN}********** My Movies Database **********{RESET}"
+        {CYAN}********** My Movies Database **********{RESET}
                 ---------------------------
                         {YELLOW}Menu:{RESET}
                 ---------------------------
