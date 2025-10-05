@@ -27,6 +27,7 @@ import requests
 from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.exc import IntegrityError
 from dotenv import load_dotenv
+import difflib
 
 # ANSI color codes
 RED = "\033[31m"
@@ -43,6 +44,31 @@ load_dotenv()
 OMDB_API_KEY = os.getenv("OMDB_API_KEY")
 if not OMDB_API_KEY:
     raise ValueError("OMDb API key not found. Please set OMDB_API_KEY in .env")
+
+# ======================================================================================
+# OMDb Fuzzy search helper...to help..when movies are not english
+# ======================================================================================
+def omdb_fuzzy_search(title, max_matches=3, cutoff=0.5):
+    """Return list of tuples (Title, imdbID) of best fuzzy matches from OMDb search."""
+    try:
+        resp = requests.get(
+            "https://www.omdbapi.com/",
+            params={"s": title, "apikey": OMDB_API_KEY},
+            timeout=6
+        )
+        data = resp.json()
+        if data.get("Response") == "True" and data.get("Search"):
+            all_titles = [(movie["Title"], movie["imdbID"]) for movie in data["Search"]]
+            # Extract just titles for fuzzy matching
+            titles = [t[0] for t in all_titles]
+            matches = difflib.get_close_matches(title, titles, n=max_matches, cutoff=cutoff)
+            # Return matched titles with imdbIDs
+            return [(t, imdb) for t, imdb in all_titles if t in matches]
+        else:
+            return []
+    except Exception as e:
+        print(f"{RED}Error during fuzzy OMDb search for '{title}': {e}{RESET}")
+        return []
 
 # ======================================================================================
 # Auto Migration & Table Setup
@@ -95,12 +121,12 @@ def get_movies(user_id):
     }
 
 def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=None, country=None):
-    """Add a movie with OMDb fallback and case-insensitive title handling."""
     title_clean = title.strip()
-    title_lower = title_clean.lower()  # normalize for storage
+    title_lower = title_clean.lower()
 
     if not all([year, rating, poster, imdb_id, country]):
         try:
+            # Try exact title match first
             resp = requests.get(
                 "https://www.omdbapi.com/",
                 params={"t": title_clean, "apikey": OMDB_API_KEY},
@@ -109,10 +135,43 @@ def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=
             data = resp.json()
 
             if data.get("Response") != "True":
-                print(f"{RED} IMDb data not found for '{title_clean}'. Movie will not be added.{RESET}")
-                return  # exit early, don’t add
+                print(f"{YELLOW}Exact match not found for '{title_clean}'. Trying fuzzy search...{RESET}")
 
-            # Extract movie details from OMDb
+                # Fuzzy search to get close matches
+                matches = omdb_fuzzy_search(title_clean)
+                if not matches:
+                    print(f"{RED}No fuzzy match found for '{title_clean}' in OMDb. Movie will not be added.{RESET}")
+                    return
+
+                # If multiple matches, show options to user
+                print("Did you mean:")
+                for i, (mtitle, _) in enumerate(matches, start=1):
+                    print(f"  {i}. {mtitle}")
+                print("  0. Cancel")
+
+                choice = input("Enter number to select or 0 to cancel: ").strip()
+                if not choice.isdigit() or int(choice) not in range(len(matches) + 1):
+                    print(f"{RED}Invalid choice. Aborting.{RESET}")
+                    return
+                choice = int(choice)
+                if choice == 0:
+                    print(f"{YELLOW}Cancelled adding movie.{RESET}")
+                    return
+
+                selected_title, selected_imdb_id = matches[choice - 1]
+
+                # Fetch full details by IMDb ID
+                resp = requests.get(
+                    "https://www.omdbapi.com/",
+                    params={"i": selected_imdb_id, "apikey": OMDB_API_KEY},
+                    timeout=6
+                )
+                data = resp.json()
+                if data.get("Response") != "True":
+                    print(f"{RED}Failed to fetch full details for '{selected_title}'.{RESET}")
+                    return
+
+            # Extract movie details
             imdb_id = imdb_id or data.get("imdbID", "")
             poster = poster or data.get("Poster", "")
             country = country or data.get("Country", "")
@@ -122,10 +181,10 @@ def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=
             )
 
         except Exception as e:
-            print(f"{RED} Error fetching OMDb data for '{title_clean}': {e}{RESET}")
-            return  # also exit early if API fails
+            print(f"{RED}Error contacting OMDb for '{title_clean}': {e}{RESET}")
+            return
 
-    # Now proceed with database insert
+    # Save to DB
     with engine.begin() as conn:
         try:
             conn.execute(
@@ -143,10 +202,9 @@ def add_movie(title, year=None, rating=None, user_id=None, poster=None, imdb_id=
                     "country": country or "",
                 }
             )
-            print(f"{GREEN} Movie '{title_clean}' added successfully.{RESET}")
+            print(f"{GREEN}Movie '{title_clean}' added successfully.{RESET}")
         except IntegrityError:
-            print(f"{YELLOW} Movie '{title_clean}' already exists for this user.{RESET}")
-
+            print(f"{YELLOW}Movie '{title_clean}' already exists for this user.{RESET}")
 
 def delete_movie(title, user_id):
     title_lower = title.strip().lower()
