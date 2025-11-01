@@ -191,4 +191,5 @@ OMDb API
 ## 🙋‍♂️ Author
 **Abhisakh Sarma**
 GitHub: [https://github.com/abhisakh](https://github.com/abhisakh)
+
 _Contributions and feedback are always welcome!_
