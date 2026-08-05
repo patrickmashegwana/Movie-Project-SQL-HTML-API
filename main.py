@@ -33,7 +33,7 @@ Install dependencies:
 --------------------
 pip install -r requirements.txt
 
-Author: Abhisakh Sarma
+Author: Patrick Mashegwana
 ===============================================================================
 """
 
